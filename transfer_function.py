@@ -15,28 +15,46 @@ class TransferFunction:
         self.complex_zeros = list(complex_zeros or [])    # natural frequency and damping ratio pairs
         self.complex_poles = list(complex_poles or [])    # natural frequency and damping ratio pairs
 
+    def _active_pairs(self):
+        """Cancel identical undamped factors before evaluating at their roots."""
+        zeros = []
+        poles = self.complex_poles.copy()
+        for pair in self.complex_zeros:
+            if pair[1] == 0 and pair in poles:
+                poles.remove(pair)
+            else:
+                zeros.append(pair)
+        return zeros, poles
+
+    def axis_frequencies(self):
+        """Positive frequencies of uncancelled imaginary-axis zeros and poles."""
+        zeros, poles = self._active_pairs()
+        return (sorted({wn for wn, damping in zeros if damping == 0}),
+                sorted({wn for wn, damping in poles if damping == 0}))
+
     # ---------- exact frequency response for the Nyquist plot -----------------
     def response(self, w):
         w = np.asarray(w, dtype=float)
         s = 1j * w
 
+        zeros, poles = self._active_pairs()
         num = self.K * np.ones_like(s, dtype=complex)
         if self.g > 0:
             num = num * s ** self.g
         for tau in self.real_zeros:
             num = num * (1 + s * tau)
-        for wn, zeta in self.complex_zeros:
-            num = num * (1 + 2 * zeta * s / wn + (s / wn) ** 2)
+        for wn, zeta in zeros:
+            num *= 1 - (w / wn) ** 2 + 2j * zeta * (w / wn)
 
         den = np.ones_like(s, dtype=complex)
         if self.g < 0:
             den = den * s ** (-self.g)
         for tau in self.real_poles:
             den = den * (1 + s * tau)
-        for wn, zeta in self.complex_poles:
-            den = den * (1 + 2 * zeta * s / wn + (s / wn) ** 2)
+        for wn, zeta in poles:
+            den *= 1 - (w / wn) ** 2 + 2j * zeta * (w / wn)
 
-        return num / den
+        return np.divide(num, den, out=np.full_like(num, complex(np.nan, np.nan)), where=den != 0)
 
     # ---------- break frequencies for automatic frequency range selection ---
     def breakpoints(self):
@@ -84,21 +102,21 @@ class TransferFunction:
     # ---------- second-order factor contribution ------
     @staticmethod
     def _complex_factor(w, wn, zeta, sign, asymptotic):
-        """Use sign +1 for a zero and -1 for a pole. The asymptotic phase assumes positive damping."""
+        """Use sign +1 for a zero and -1 for a pole."""
         if not asymptotic:
             re = 1 - (w / wn) ** 2
             im = 2 * zeta * w / wn
-            mag = sign * 20 * np.log10(np.sqrt(re ** 2 + im ** 2))
+            with np.errstate(divide="ignore"):
+                mag = sign * 20 * np.log10(np.hypot(re, im))
             phase = sign * np.degrees(np.arctan2(im, re))
         else:
             mag = sign * np.where(w < wn, 0.0, 40 * np.log10(w / wn))
-            w1, w2 = wn / 10.0, wn * 10.0
-            ramp_end = sign * 180.0
-            phase = np.where(
-                w <= w1, 0.0,
-                np.where(w >= w2, ramp_end,
-                         sign * 90.0 * np.log10(w / w1))
-            )
+            w1 = wn / 10.0
+            ramp = np.clip(np.log10(w / w1), 0.0, 2.0)
+            phase = sign * np.sign(zeta) * 90.0 * ramp
+        if zeta == 0:
+            # Use the positive-damping phase convention on either side of the root.
+            phase = np.where(w == wn, np.nan, np.where(w < wn, 0.0, sign * 180.0))
         return mag, phase
 
     # ---------- total magnitude (dB) and phase (degrees) --------------------------
@@ -113,10 +131,11 @@ class TransferFunction:
         for tau in self.real_poles:
             m, p = self._real_factor(w, tau, -1, asymptotic)
             mag, phase = mag + m, phase + p
-        for wn, zeta in self.complex_zeros:
+        zeros, poles = self._active_pairs()
+        for wn, zeta in zeros:
             m, p = self._complex_factor(w, wn, zeta, +1, asymptotic)
             mag, phase = mag + m, phase + p
-        for wn, zeta in self.complex_poles:
+        for wn, zeta in poles:
             m, p = self._complex_factor(w, wn, zeta, -1, asymptotic)
             mag, phase = mag + m, phase + p
 
@@ -151,4 +170,7 @@ def make_freq_vector(tf, wmin=None, wmax=None, n=1000):
         wmin_d, wmax_d = tf.default_freq_range()
         wmin = wmin if wmin is not None else wmin_d
         wmax = wmax if wmax is not None else wmax_d
-    return np.logspace(np.log10(wmin), np.log10(wmax), n)
+    grid = np.geomspace(wmin, wmax, n)
+    zeros, poles = tf.axis_frequencies()
+    anchors = [wn for wn in zeros + poles if wmin <= wn <= wmax]
+    return np.union1d(grid, anchors) if anchors else grid

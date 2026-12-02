@@ -9,16 +9,22 @@ def plot_bode(tf, w, fig):
     mag_e, ph_e = tf.bode(w, asymptotic=False)
     mag_a, ph_a = tf.bode(w, asymptotic=True)
 
-    ax_m.semilogx(w, mag_a, '--', color='tab:orange', lw=2, label='Asymptotic')
-    ax_m.semilogx(w, mag_e, '-', color='tab:blue', lw=1.3, label='Exact')
+    ax_m.semilogx(w, mag_a, '-', color='tab:orange', lw=2.4, zorder=3, label='Asymptotic')
+    ax_m.semilogx(w, mag_e, '--', color='tab:blue', lw=1.3, label='Exact')
     ax_m.axhline(0, color='k', lw=0.6)
     ax_m.set_ylabel('Magnitude |G(jw)| [dB]')
     ax_m.grid(True, which='both', ls=':', alpha=0.6)
+    zeros, poles = tf.axis_frequencies()
+    for kind, frequencies in (("Pole", poles), ("Zero", zeros)):
+        for wn in frequencies:
+            if w[0] <= wn <= w[-1]:
+                ax_m.axvline(wn, color='tab:red', ls=':', label=f'{kind} at {wn:g} rad/s')
+                ax_p.axvline(wn, color='tab:red', ls=':')
     ax_m.legend(loc='best', fontsize=9)
     ax_m.set_title(tf.to_string(), fontsize=10)
 
-    ax_p.semilogx(w, ph_a, '--', color='tab:orange', lw=2, label='Asymptotic')
-    ax_p.semilogx(w, ph_e, '-', color='tab:blue', lw=1.3, label='Exact')
+    ax_p.semilogx(w, ph_a, '-', color='tab:orange', lw=2.4, zorder=3, label='Asymptotic')
+    ax_p.semilogx(w, ph_e, '--', color='tab:blue', lw=1.3, label='Exact')
     ax_p.set_ylabel('Phase of G(jw) [deg]')
     ax_p.set_xlabel('w [rad/s]')
     ax_p.grid(True, which='both', ls=':', alpha=0.6)
@@ -42,7 +48,12 @@ def plot_nyquist(tf, w, fig):
     ax.axvline(0, color='k', lw=0.6)
     ax.set_xlabel('Re[G(jw)]')
     ax.set_ylabel('Im[G(jw)]')
-    ax.set_title(tf.to_string(), fontsize=10)
+    _, poles = tf.axis_frequencies()
+    gaps = [f'{wn:g}' for wn in poles if w[0] <= wn <= w[-1]]
+    title = tf.to_string()
+    if gaps:
+        title += '\nUndefined at ω = ' + ', '.join(gaps) + ' rad/s (positive-frequency branch)'
+    ax.set_title(title, fontsize=10)
     ax.grid(True, ls=':', alpha=0.6)
 
     finite = np.isfinite(G.real) & np.isfinite(G.imag)
@@ -68,9 +79,11 @@ def plot_nyquist(tf, w, fig):
 
     ax.legend(loc='best', fontsize=9)
 
-    mid = len(w) // 2
-    ax.annotate('', xy=(G.real[mid + 1], G.imag[mid + 1]),
-                 xytext=(G.real[mid], G.imag[mid]),
-                 arrowprops=dict(arrowstyle='->', color='tab:blue', lw=1.5))
+    segments = np.flatnonzero(finite[:-1] & finite[1:])
+    if segments.size:
+        mid = segments[segments.size // 2]
+        ax.annotate('', xy=(G.real[mid + 1], G.imag[mid + 1]),
+                    xytext=(G.real[mid], G.imag[mid]),
+                    arrowprops=dict(arrowstyle='->', color='tab:blue', lw=1.5))
 
     fig.tight_layout()

@@ -36,7 +36,7 @@ Choose **Load example** and then **Generate plots** for a first run. To enter yo
 
 For example, to plot **G(s) = 10(1 + s) / [s(1 + 0.3s)(1 + 0.01s)]**, start with an empty form. Set K to 10 and g to −1. Add one real zero with τ = 1 and two real poles with τ = 0.3 and τ = 0.01. Select **Generate plots**.
 
-The Bode window displays magnitude in dB and phase in degrees. The dashed lines show the asymptotic approximation. The Nyquist window displays the sampled positive-frequency response and its mirrored branch. For poles on the imaginary axis, the plot omits the contour detours required for a full Nyquist stability analysis.
+The Bode window displays magnitude in dB and phase in degrees. The thicker solid orange lines show the asymptotic approximation. The dashed blue lines show the exact response. The Nyquist window displays the sampled positive-frequency response and its mirrored branch. For poles on the imaginary axis, the plot omits the contour detours required for a full Nyquist stability analysis.
 
 Use the mouse wheel to zoom around the pointer, or choose **Reset view** to restore the initial limits.
 
