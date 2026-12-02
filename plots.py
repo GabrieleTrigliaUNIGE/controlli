@@ -9,8 +9,8 @@ def plot_bode(tf, w, fig):
     mag_e, ph_e = tf.bode(w, asymptotic=False)
     mag_a, ph_a = tf.bode(w, asymptotic=True)
 
-    ax_m.semilogx(w, mag_a, '--', color='tab:orange', lw=2, label='Asymptotic')
-    ax_m.semilogx(w, mag_e, '-', color='tab:blue', lw=1.3, label='Exact')
+    ax_m.semilogx(w, mag_a, '-', color='tab:orange', lw=2.4, zorder=3, label='Asymptotic')
+    ax_m.semilogx(w, mag_e, '--', color='tab:blue', lw=1.3, label='Exact')
     ax_m.axhline(0, color='k', lw=0.6)
     ax_m.set_ylabel('Magnitude |G(jw)| [dB]')
     ax_m.grid(True, which='both', ls=':', alpha=0.6)
@@ -23,8 +23,8 @@ def plot_bode(tf, w, fig):
     ax_m.legend(loc='best', fontsize=9)
     ax_m.set_title(tf.to_string(), fontsize=10)
 
-    ax_p.semilogx(w, ph_a, '--', color='tab:orange', lw=2, label='Asymptotic')
-    ax_p.semilogx(w, ph_e, '-', color='tab:blue', lw=1.3, label='Exact')
+    ax_p.semilogx(w, ph_a, '-', color='tab:orange', lw=2.4, zorder=3, label='Asymptotic')
+    ax_p.semilogx(w, ph_e, '--', color='tab:blue', lw=1.3, label='Exact')
     ax_p.set_ylabel('Phase of G(jw) [deg]')
     ax_p.set_xlabel('w [rad/s]')
     ax_p.grid(True, which='both', ls=':', alpha=0.6)
