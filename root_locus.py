@@ -62,6 +62,11 @@ class RootLocus:
                 k = -np.polyval(d, root.real) / value
                 if 0 < k / end_gain < 1:
                     extra.append(abs(k))
+        # Resolve short arcs between consecutive real-axis break points.
+        boundaries = np.unique([0, *extra, magnitude])
+        fraction = (1 - np.cos(np.linspace(0, np.pi, 151))) / 2
+        for start, stop in zip(boundaries[:-1], boundaries[1:]):
+            gains = np.union1d(gains, start + (stop - start) * fraction)
         gains = np.sign(end_gain) * np.union1d(gains, extra)
         points = []
         for gain in gains:

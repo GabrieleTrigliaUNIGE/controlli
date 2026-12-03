@@ -47,11 +47,11 @@ Use the mouse wheel to zoom around the pointer, or choose **Reset view** to rest
 Choose **Root Locus** after entering the loop factors. The window samples the finite
 roots of **D(s) + K N(s) = 0** for unity negative feedback. The gain from the main
 window selects the initial point. Crosses mark open-loop poles, circles mark
-open-loop zeros, and red rings mark the poles at the selected gain.
+open-loop zeros, and dark rings mark the poles at the selected gain.
 
 Move the slider or type a value and press **Enter**. An entry outside the plotted
 interval expands the sweep or switches to negative gains. The displayed interval
-starts at zero. Dots show sampled pole positions over that finite interval.
+starts at zero. Enable **Show both gain signs** to overlay both loci (red for negative GUI gain, blue for positive). Scroll over a branch to zoom around the pointer or use the zoom buttons. Dots show sampled pole positions over that finite interval.
 Identical numerator and denominator factors entered in the same form cancel in pairs.
 
 For a quick check, use one integrator (g = −1), one real pole with τ = 0.5 s,

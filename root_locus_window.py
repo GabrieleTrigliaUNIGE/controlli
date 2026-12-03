@@ -28,6 +28,9 @@ class RootLocusWindow(tk.Toplevel):
         entry.grid(row=0, column=1, padx=4)
         entry.bind("<Return>", self.apply_gain)
         ttk.Button(controls, text="Apply", command=self.apply_gain).grid(row=0, column=2)
+        self.both = tk.BooleanVar(self, value=False)
+        ttk.Checkbutton(controls, text="Show both gain signs", variable=self.both,
+                        command=self.refresh_range).grid(row=1, column=3, sticky="w")
         self.range_label = ttk.Label(controls)
         self.range_label.grid(row=1, column=0, columnspan=3)
         self.slider = ttk.Scale(controls, from_=0, to=end_gain)
@@ -40,21 +43,33 @@ class RootLocusWindow(tk.Toplevel):
         self.ax = figure.subplots()
         self.ax.axhline(0, color="0.6", linewidth=0.8)
         self.ax.axvline(0, color="0.6", linewidth=0.8)
-        self.curve, = self.ax.plot([], [], ".", ms=2, label="Root locus")
+        self.curve, = self.ax.plot([], [], ".", ms=2, color="tab:purple", label="Selected gain range")
+        self.other_curve, = self.ax.plot([], [], ".", ms=2, color="tab:cyan",
+                                         label="Opposite gain range", visible=False)
         for roots, marker, name in [(model.poles, "x", "Open-loop poles"),
                                     (model.zeros, "o", "Open-loop zeros")]:
             self.ax.plot(roots.real, roots.imag, linestyle="none", marker=marker,
                          fillstyle="none", markersize=8, label=name)
-        self.selected, = self.ax.plot([], [], "o", color="tab:red", fillstyle="none",
+        self.selected, = self.ax.plot([], [], "o", color="#232323", fillstyle="none",
                                       markersize=10, label="Selected poles")
         self.ax.set(xlabel="Real part", ylabel="Imaginary part", title="Unity negative feedback")
         self.ax.set_aspect("equal", adjustable="box")
         self.ax.grid(alpha=0.25)
-        self.ax.legend(fontsize=8)
+
         self.canvas = FigureCanvasTkAgg(figure, master=self)
         toolbar = NavigationToolbar2Tk(self.canvas, self, pack_toolbar=False)
         toolbar.pack(side="bottom", fill="x")
         self.canvas.get_tk_widget().pack(fill="both", expand=True)
+        widget = self.canvas.get_tk_widget()
+        if self.tk.call("tk", "windowingsystem") == "x11":
+            # Use the binding itself for direction across Tk versions.
+            widget.bind("<Button-4>", lambda event: self.x11_zoom(event, 0.8))
+            widget.bind("<Button-5>", lambda event: self.x11_zoom(event, 1.25))
+        else:
+            self.canvas.mpl_connect("scroll_event", self.on_scroll)
+        for label, factor in (("Zoom +", 0.65), ("Zoom −", 1 / 0.65)):
+            ttk.Button(toolbar, text=label, width=7,
+                       command=lambda f=factor: self.zoom(f)).pack(side="left")
         self.slider.set(tf.K)
         self.slider.configure(command=self.slide)
         self.draw_range(points)
@@ -62,10 +77,42 @@ class RootLocusWindow(tk.Toplevel):
         self.update_idletasks()
         self.geometry(f"{self.winfo_reqwidth()}x{self.winfo_reqheight()}")
 
+    def zoom(self, factor, x=None, y=None):
+        for center, get_limits, set_limits in ((x, self.ax.get_xlim, self.ax.set_xlim),
+                                               (y, self.ax.get_ylim, self.ax.set_ylim)):
+            lo, hi = get_limits()
+            if center is None:
+                center = (lo + hi) / 2
+            set_limits(center + factor * (lo - center), center + factor * (hi - center))
+        self.canvas.draw_idle()
+
+    def x11_zoom(self, event, factor):
+        point = (event.x, self.canvas.figure.bbox.height - event.y)
+        if self.ax.bbox.contains(*point):
+            self.zoom(factor, *self.ax.transData.inverted().transform(point))
+
+    def on_scroll(self, event):
+        if event.inaxes is self.ax and event.step:
+            self.zoom(0.8 ** event.step, event.xdata, event.ydata)
+
+    def refresh_range(self):
+        self.draw_range(self.model.sample(self.end_gain))
+        self.show_gain(self.slider.get())
+
     def draw_range(self, points):
+        self.curve.set_label("K < 0" if self.end_gain < 0 else "K > 0")
+        self.other_curve.set_visible(self.both.get())
+        self.other_curve.set_label("K > 0" if self.end_gain < 0 else "K < 0")
+        if self.both.get():
+            other = self.model.sample(-self.end_gain)
+            self.other_curve.set_data(other.real, other.imag)
+        self.curve.set_color("tab:red" if self.end_gain < 0 else "tab:blue")
+        self.other_curve.set_color("tab:blue" if self.end_gain < 0 else "tab:red")
+        self.ax.legend(handles=[line for line in self.ax.lines if line.get_visible()
+                                and not line.get_label().startswith("_")], fontsize=8)
         self.curve.set_data(points.real, points.imag)
         self.selected.set_data([], [])
-        self.ax.relim()
+        self.ax.relim(visible_only=True)
         self.ax.autoscale()
         # Pad the shorter data range so even a real-axis locus has a full grid.
         x_min, x_max = self.ax.get_xlim()
