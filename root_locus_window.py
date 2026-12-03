@@ -67,6 +67,14 @@ class RootLocusWindow(tk.Toplevel):
         self.selected.set_data([], [])
         self.ax.relim()
         self.ax.autoscale()
+        # Pad the shorter data range so even a real-axis locus has a full grid.
+        x_min, x_max = self.ax.get_xlim()
+        y_min, y_max = self.ax.get_ylim()
+        half_span = max(x_max - x_min, y_max - y_min) / 2
+        x_center = (x_min + x_max) / 2
+        y_center = (y_min + y_max) / 2
+        self.ax.set_xlim(x_center - half_span, x_center + half_span)
+        self.ax.set_ylim(y_center - half_span, y_center + half_span)
         self.range_label.configure(text=f"K range: 0 to {self.end_gain:g}")
 
     def show_gain(self, gain):
