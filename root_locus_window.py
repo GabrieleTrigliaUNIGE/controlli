@@ -10,12 +10,20 @@ from matplotlib.figure import Figure
 from root_locus import RootLocus
 
 
+def _curve_data(model, end_gain):
+    """NaN separators lift the plotting pen between independent paths."""
+    paths = model.branch_paths(end_gain)
+    if not paths:
+        return np.array([], dtype=complex)
+    return np.concatenate([np.append(path, complex(np.nan, np.nan)) for path in paths])
+
+
 class RootLocusWindow(tk.Toplevel):
     def __init__(self, parent, tf):
         model = RootLocus(tf)
         model.closed_loop_poles(tf.K)
         end_gain = np.copysign(max(10.0, abs(tf.K)), tf.K)
-        points = model.sample(end_gain)
+        points = _curve_data(model, end_gain)
         super().__init__(parent)
         self.model = model
         self.end_gain = end_gain
@@ -43,8 +51,8 @@ class RootLocusWindow(tk.Toplevel):
         self.ax = figure.subplots()
         self.ax.axhline(0, color="0.6", linewidth=0.8)
         self.ax.axvline(0, color="0.6", linewidth=0.8)
-        self.curve, = self.ax.plot([], [], ".", ms=2, color="tab:purple", label="Selected gain range")
-        self.other_curve, = self.ax.plot([], [], ".", ms=2, color="tab:cyan",
+        self.curve, = self.ax.plot([], [], "-", lw=1.6, color="tab:purple", label="Selected gain range")
+        self.other_curve, = self.ax.plot([], [], "-", lw=1.6, color="tab:cyan",
                                          label="Opposite gain range", visible=False)
         for roots, marker, name in [(model.poles, "x", "Open-loop poles"),
                                     (model.zeros, "o", "Open-loop zeros")]:
@@ -96,7 +104,7 @@ class RootLocusWindow(tk.Toplevel):
             self.zoom(0.8 ** event.step, event.xdata, event.ydata)
 
     def refresh_range(self):
-        self.draw_range(self.model.sample(self.end_gain))
+        self.draw_range(_curve_data(self.model, self.end_gain))
         self.show_gain(self.slider.get())
 
     def draw_range(self, points):
@@ -104,7 +112,7 @@ class RootLocusWindow(tk.Toplevel):
         self.other_curve.set_visible(self.both.get())
         self.other_curve.set_label("K > 0" if self.end_gain < 0 else "K < 0")
         if self.both.get():
-            other = self.model.sample(-self.end_gain)
+            other = _curve_data(self.model, -self.end_gain)
             self.other_curve.set_data(other.real, other.imag)
         self.curve.set_color("tab:red" if self.end_gain < 0 else "tab:blue")
         self.other_curve.set_color("tab:blue" if self.end_gain < 0 else "tab:red")
@@ -148,7 +156,7 @@ class RootLocusWindow(tk.Toplevel):
                 raise ValueError("Enter a finite gain.")
             if gain != 0 and not 0 <= gain / self.end_gain <= 1:
                 end_gain = np.copysign(max(abs(gain), 10), gain)
-                points = self.model.sample(end_gain)
+                points = _curve_data(self.model, end_gain)
                 self.end_gain = end_gain
                 self.slider.configure(to=end_gain)
                 self.draw_range(points)

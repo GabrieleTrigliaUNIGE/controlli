@@ -30,6 +30,24 @@ class RootLocusTests(unittest.TestCase):
         np.testing.assert_allclose(model.closed_loop_poles(-3), [-2])
         self.assertTrue(np.all(np.isfinite(model.sample(-3))))
 
+    def test_course_example_branches(self):
+        model = RootLocus(TransferFunction(g=-1, real_zeros=[2], real_poles=[0.05, -0.5]))
+        for end_gain in (-10, 10):
+            paths = model.branch_paths(end_gain)
+            self.assertEqual(len(paths), 3)
+            np.testing.assert_allclose(sorted(path[0].real for path in paths), [-20, 0, 2])
+            for path in paths:
+                self.assertLess(np.max(abs(np.diff(path))), 1)
+            if end_gain > 0:
+                self.assertTrue(all(np.all(path.imag == 0) for path in paths))
+
+    def test_no_segment_across_infinity(self):
+        model = RootLocus(TransferFunction(real_zeros=[1], real_poles=[2]))
+        paths = model.branch_paths(-3)
+        self.assertEqual(len(paths), 2)
+        self.assertTrue(np.all(paths[0].real >= -0.5))
+        self.assertTrue(np.all(paths[1].real <= -2))
+
     def test_repeated_factors_and_static_loop(self):
         model = RootLocus(TransferFunction(real_zeros=[1], real_poles=[1, 1]))
         np.testing.assert_allclose(model.closed_loop_poles(1), [-2])

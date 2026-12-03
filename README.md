@@ -51,7 +51,7 @@ open-loop zeros, and dark rings mark the poles at the selected gain.
 
 Move the slider or type a value and press **Enter**. An entry outside the plotted
 interval expands the sweep or switches to negative gains. The displayed interval
-starts at zero. Enable **Show both gain signs** to overlay both loci (red for negative GUI gain, blue for positive). Scroll over a branch to zoom around the pointer or use the zoom buttons. Dots show sampled pole positions over that finite interval.
+starts at zero. Enable **Show both gain signs** to overlay both loci (red for negative GUI gain, blue for positive). Scroll over a branch to zoom around the pointer or use the zoom buttons. Solid curves follow individual pole branches over the displayed gain interval. A branch passing through infinity is drawn in separate pieces.
 Identical numerator and denominator factors entered in the same form cancel in pairs.
 
 For a quick check, use one integrator (g = −1), one real pole with τ = 0.5 s,

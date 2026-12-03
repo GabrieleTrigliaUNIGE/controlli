@@ -44,8 +44,8 @@ class RootLocus:
             raise ValueError("The characteristic polynomial is zero at this gain.")
         return np.roots(polynomial)
 
-    def sample(self, end_gain):
-        """Sample independent pole locations without connecting across infinity."""
+    def _gain_grid(self, end_gain):
+        """Cluster samples around the real-axis break points."""
         magnitude = abs(end_gain)
         gains = np.unique(np.r_[np.linspace(0, magnitude, 501),
                                 magnitude * np.geomspace(1e-8, 1, 201)])
@@ -67,9 +67,45 @@ class RootLocus:
         fraction = (1 - np.cos(np.linspace(0, np.pi, 151))) / 2
         for start, stop in zip(boundaries[:-1], boundaries[1:]):
             gains = np.union1d(gains, start + (stop - start) * fraction)
-        gains = np.sign(end_gain) * np.union1d(gains, extra)
-        points = []
+        return np.sign(end_gain) * np.union1d(gains, extra)
+
+    def branch_paths(self, end_gain):
+        """Return ordered pole paths, splitting the sweep at degree loss."""
+        gains = self._gain_grid(end_gain)
+        n, d = self.numerator, self.denominator
+        # The leading coefficient vanishes at this gain for equal-degree loops.
+        split = -d[0] / n[0] if len(n) == len(d) else None
+        paths = []
+        rows = []
+        previous_gain = None
         for gain in gains:
-            if np.any(np.polyadd(d, gain * n)):
-                points.extend(self.closed_loop_poles(gain))
-        return np.asarray(points, dtype=complex)
+            if gain == split:
+                continue
+            polynomial = np.polyadd(d, gain * n)
+            roots = np.roots(polynomial).astype(complex)
+            if rows:
+                crossed = split is not None and min(previous_gain, gain) < split < max(previous_gain, gain)
+                if crossed or len(roots) != len(rows[-1]):
+                    paths.extend(np.asarray(rows).T)
+                    rows = []
+                elif roots.size > 1:
+                    # Root solver order is arbitrary. Match the closest unused
+                    # pairs on neighboring slices before drawing line segments.
+                    distances = abs(rows[-1][:, None] - roots)
+                    ordered = np.empty_like(roots)
+                    for _ in roots:
+                        i, j = np.unravel_index(distances.argmin(), distances.shape)
+                        ordered[i] = roots[j]
+                        distances[i, :] = np.inf
+                        distances[:, j] = np.inf
+                    roots = ordered
+            rows.append(roots)
+            previous_gain = gain
+        if rows:
+            paths.extend(np.asarray(rows).T)
+        return paths
+
+    def sample(self, end_gain):
+        """Return finite samples without a drawing order."""
+        paths = self.branch_paths(end_gain)
+        return np.concatenate(paths) if paths else np.array([], dtype=complex)
