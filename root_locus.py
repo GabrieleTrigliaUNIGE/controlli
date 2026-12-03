@@ -35,6 +35,18 @@ class RootLocus:
         self.zeros = np.roots(self.numerator)
         self.poles = np.roots(self.denominator)
 
+    def is_direct(self, gain):
+        """Use normalized (monic) factors to distinguish RL from CRL."""
+        return np.sign(gain) * np.sign(self.numerator[0]) * np.sign(self.denominator[0]) > 0
+
+    def asymptotes(self, gain):
+        count = len(self.denominator) - len(self.numerator)
+        if count <= 0:
+            return None, []
+        center = (self.poles.sum() - self.zeros.sum()).real / count
+        angles = (2 * np.arange(count) + int(self.is_direct(gain))) * np.pi / count
+        return center, angles
+
     def closed_loop_poles(self, gain):
         """Finite roots of D(s) + K N(s), using the selected gain exactly once."""
         if not np.isfinite(gain):

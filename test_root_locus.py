@@ -41,6 +41,14 @@ class RootLocusTests(unittest.TestCase):
             if end_gain > 0:
                 self.assertTrue(all(np.all(path.imag == 0) for path in paths))
 
+    def test_course_asymptotes_and_signs(self):
+        model = RootLocus(TransferFunction(g=-1, real_zeros=[2], real_poles=[0.05, -0.5]))
+        for gain, direct, angles in [(-1, True, [90, 270]), (1, False, [0, 180])]:
+            self.assertEqual(model.is_direct(gain), direct)
+            center, directions = model.asymptotes(gain)
+            self.assertAlmostEqual(center, -8.75)
+            np.testing.assert_allclose(np.degrees(directions), angles)
+
     def test_no_segment_across_infinity(self):
         model = RootLocus(TransferFunction(real_zeros=[1], real_poles=[2]))
         paths = model.branch_paths(-3)

@@ -10,9 +10,8 @@ from matplotlib.figure import Figure
 from root_locus import RootLocus
 
 
-def _curve_data(model, end_gain):
+def _curve_data(paths):
     """NaN separators lift the plotting pen between independent paths."""
-    paths = model.branch_paths(end_gain)
     if not paths:
         return np.array([], dtype=complex)
     return np.concatenate([np.append(path, complex(np.nan, np.nan)) for path in paths])
@@ -23,8 +22,9 @@ class RootLocusWindow(tk.Toplevel):
         model = RootLocus(tf)
         model.closed_loop_poles(tf.K)
         end_gain = np.copysign(max(10.0, abs(tf.K)), tf.K)
-        points = _curve_data(model, end_gain)
+        points = model.branch_paths(end_gain)
         super().__init__(parent)
+        self.guides = []
         self.model = model
         self.end_gain = end_gain
         self.title("Root Locus")
@@ -36,8 +36,8 @@ class RootLocusWindow(tk.Toplevel):
         entry.grid(row=0, column=1, padx=4)
         entry.bind("<Return>", self.apply_gain)
         ttk.Button(controls, text="Apply", command=self.apply_gain).grid(row=0, column=2)
-        self.both = tk.BooleanVar(self, value=False)
-        ttk.Checkbutton(controls, text="Show both gain signs", variable=self.both,
+        self.both = tk.BooleanVar(self, value=True)
+        ttk.Checkbutton(controls, text="Show RL and CRL", variable=self.both,
                         command=self.refresh_range).grid(row=1, column=3, sticky="w")
         self.range_label = ttk.Label(controls)
         self.range_label.grid(row=1, column=0, columnspan=3)
@@ -104,21 +104,25 @@ class RootLocusWindow(tk.Toplevel):
             self.zoom(0.8 ** event.step, event.xdata, event.ydata)
 
     def refresh_range(self):
-        self.draw_range(_curve_data(self.model, self.end_gain))
+        self.draw_range(self.model.branch_paths(self.end_gain))
         self.show_gain(self.slider.get())
 
     def draw_range(self, points):
-        self.curve.set_label("K < 0" if self.end_gain < 0 else "K > 0")
+        for artist in self.guides:
+            artist.remove()
+        self.guides.clear()
+        sweeps = [(self.curve, self.end_gain, points)]
         self.other_curve.set_visible(self.both.get())
-        self.other_curve.set_label("K > 0" if self.end_gain < 0 else "K < 0")
         if self.both.get():
-            other = _curve_data(self.model, -self.end_gain)
-            self.other_curve.set_data(other.real, other.imag)
-        self.curve.set_color("tab:red" if self.end_gain < 0 else "tab:blue")
-        self.other_curve.set_color("tab:blue" if self.end_gain < 0 else "tab:red")
-        self.ax.legend(handles=[line for line in self.ax.lines if line.get_visible()
-                                and not line.get_label().startswith("_")], fontsize=8)
-        self.curve.set_data(points.real, points.imag)
+            sweeps.append((self.other_curve, -self.end_gain,
+                           self.model.branch_paths(-self.end_gain)))
+        for line, gain, paths in sweeps:
+            direct = self.model.is_direct(gain)
+            name = "RL" if direct else "CRL"
+            line.set_label(f"{name} (GUI K {'>' if gain > 0 else '<'} 0)")
+            line.set_color("tab:red" if direct else "tab:blue")
+            data = _curve_data(paths)
+            line.set_data(data.real, data.imag)
         self.selected.set_data([], [])
         self.ax.relim(visible_only=True)
         self.ax.autoscale()
@@ -130,7 +134,35 @@ class RootLocusWindow(tk.Toplevel):
         y_center = (y_min + y_max) / 2
         self.ax.set_xlim(x_center - half_span, x_center + half_span)
         self.ax.set_ylim(y_center - half_span, y_center + half_span)
+        for line, gain, paths in sweeps:
+            color = line.get_color()
+            for path in paths:
+                self.add_arrows(path, color)
+            center, angles = self.model.asymptotes(gain)
+            for angle in angles:
+                tip = center + 4 * half_span * np.exp(1j * angle)
+                guide, = self.ax.plot([center, tip.real], [0, tip.imag], "--",
+                                      color=color, alpha=0.55, lw=1, zorder=1)
+                self.guides.append(guide)
+        labels = [line for line in self.ax.lines if line.get_visible()
+                  and not line.get_label().startswith("_")]
+        self.ax.legend(handles=labels, fontsize=8)
         self.range_label.configure(text=f"K range: 0 to {self.end_gain:g}")
+
+    def add_arrows(self, path, color):
+        # Mark each real or complex stretch in order of increasing gain magnitude.
+        real = np.abs(path.imag) <= 1e-7 * np.maximum(1, np.abs(path))
+        for stretch in np.split(path, np.flatnonzero(real[1:] != real[:-1]) + 1):
+            distances = np.cumsum(abs(np.diff(stretch)))
+            if not distances.size or distances[-1] < 1e-8:
+                continue
+            idx = np.searchsorted(distances, distances[-1] * 0.5)
+            direction = stretch[idx + 1] - stretch[idx]
+            point = stretch[idx]
+            arrow, = self.ax.plot(point.real, point.imag, linestyle="none",
+                                  marker=(3, 0, np.degrees(np.angle(direction)) - 90),
+                                  markersize=6, color=color, zorder=3)
+            self.guides.append(arrow)
 
     def show_gain(self, gain):
         try:
@@ -156,7 +188,7 @@ class RootLocusWindow(tk.Toplevel):
                 raise ValueError("Enter a finite gain.")
             if gain != 0 and not 0 <= gain / self.end_gain <= 1:
                 end_gain = np.copysign(max(abs(gain), 10), gain)
-                points = _curve_data(self.model, end_gain)
+                points = self.model.branch_paths(end_gain)
                 self.end_gain = end_gain
                 self.slider.configure(to=end_gain)
                 self.draw_range(points)
