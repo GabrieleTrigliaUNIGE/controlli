@@ -3,6 +3,7 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 
+from root_locus_window import RootLocusWindow
 from widgets import ComplexListFrame, RealListFrame
 from plot_windows import open_bode_window, open_nyquist_window
 from transfer_function import TransferFunction, make_freq_vector
@@ -49,6 +50,7 @@ class App(tk.Tk):
         ttk.Button(actions, text="Load example", command=self.load_example).pack(side="left")
         ttk.Button(actions, text="Generate plots", style="Primary.TButton",
                    command=self.generate).pack(side="right")
+        ttk.Button(actions, text="Root Locus", command=self.open_root_locus).pack(side="right", padx=4)
         ttk.Button(actions, text="Exit", command=self.destroy).pack(side="right", padx=8)
         ttk.Separator(self).pack(side="bottom", fill="x")
 
@@ -114,14 +116,14 @@ class App(tk.Tk):
             "G(s) = 100*(1+0.1s) / [s^2*(1+0.4s/50+s^2/2500)]"
         )
 
-    def _build_tf(self):
+    def _build_tf(self, allow_zero_gain=False):
         try:
             K = float(self.entry_K.get().strip().replace(',', '.'))
             g = int(self.spin_g.get())
         except ValueError:
             messagebox.showerror("Error", "Check the values of K and g.")
             return None
-        if K == 0:
+        if K == 0 and not allow_zero_gain:
             messagebox.showerror("Error", "K must be nonzero.")
             return None
         return TransferFunction(
@@ -145,6 +147,14 @@ class App(tk.Tk):
             messagebox.showerror("Error", "The range must satisfy 0 < w_min < w_max.")
             return None
         return make_freq_vector(tf, wmin, wmax)
+
+    def open_root_locus(self):
+        tf = self._build_tf(allow_zero_gain=True)
+        if tf is not None:
+            try:
+                RootLocusWindow(self, tf)
+            except (ValueError, ArithmeticError) as exc:
+                messagebox.showerror("Root locus", str(exc), parent=self)
 
     def generate(self):
         tf = self._build_tf()
