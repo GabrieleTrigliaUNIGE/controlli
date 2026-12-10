@@ -2,6 +2,8 @@
 
 import numpy as np
 
+from phase_margin import phase_margins
+
 
 def plot_bode(tf, w, fig):
     ax_m, ax_p = fig.axes
@@ -28,6 +30,27 @@ def plot_bode(tf, w, fig):
     ax_p.set_ylabel('Phase of G(jw) [deg]')
     ax_p.set_xlabel('w [rad/s]')
     ax_p.grid(True, which='both', ls=':', alpha=0.6)
+    try:
+        margins = phase_margins(tf, w[0], w[-1])
+    except (FloatingPointError, OverflowError, np.linalg.LinAlgError):
+        margins = []
+        status = "Phase margin: numerical calculation unavailable"
+    else:
+        status = "Phase margin: no gain crossover in the displayed range"
+        if margins is None:
+            status = "Unity magnitude throughout: no unique phase margin"
+
+    if margins:
+        for frequency, phase, margin in margins:
+            color = "tab:green" if margin > 0 else "tab:red"
+            reference = phase - margin
+            ax_m.plot(frequency, 0, "o", color=color, zorder=4)
+            ax_p.vlines(frequency, reference, phase, color=color, lw=1.5)
+            ax_p.plot(frequency, reference, "_", color=color)
+            ax_p.plot(frequency, phase, "o", color=color, zorder=4,
+                      label=f"PM {margin:+.2f}° at {frequency:.5g} rad/s")
+    else:
+        ax_p.set_title(status, fontsize=9)
     ymin, ymax = ax_p.get_ylim()
     ticks = np.arange(np.floor(ymin / 45) * 45, np.ceil(ymax / 45) * 45 + 1, 45)
     ax_p.set_yticks(ticks)

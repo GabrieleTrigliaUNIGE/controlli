@@ -42,6 +42,21 @@ The Nyquist window displays the sampled positive-frequency response and its mirr
 
 Use the mouse wheel to zoom around the pointer, or choose **Reset view** to restore the initial limits.
 
+## Read the phase margin
+
+For unity negative feedback, enter the open-loop transfer function. Each dot at
+0 dB marks a frequency where the **exact** loop magnitude equals one within the
+displayed frequency range. The phase legend gives its frequency and signed phase
+margin. The vertical segment measures the separation from the nearest odd
+multiple of 180°. Near −180°, PM = 180° + phase. A positive margin indicates how
+much extra phase lag at that crossover would bring the loop to the critical point.
+Use the full Nyquist criterion to assess closed-loop stability for unstable loops
+or multiple gain crossovers.
+
+Try K = 2, g = −1 and one real pole with τ = 1 s. The exact curve crosses
+0 dB near 1.25 rad/s, with phase near −141.3° and PM near +38.7°.
+A missing crossover in a manual range can be checked by widening that range.
+
 ## Explore the root locus
 
 Choose **Root Locus** after entering the loop factors. The window samples the finite
