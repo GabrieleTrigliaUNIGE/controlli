@@ -42,15 +42,31 @@ The Nyquist window displays the sampled positive-frequency response and its mirr
 
 Use the mouse wheel to zoom around the pointer, or choose **Reset view** to restore the initial limits.
 
+## Explore the root locus
+
+Choose **Root Locus** after entering the loop factors. The window samples the finite
+roots of **D(s) + K N(s) = 0** for unity negative feedback. The gain from the main
+window selects the initial point. Crosses mark open-loop poles, circles mark
+open-loop zeros, and dark rings mark the poles at the selected gain.
+
+Move the slider or type a value and press **Enter**. An entry outside the plotted
+interval expands the sweep or switches to negative gains. The displayed interval
+starts at zero. By default **Show RL and CRL** overlays the direct locus (red, positive gain after monic normalization) and complementary locus (blue, negative normalized gain). The legend gives the corresponding GUI gain signs. Arrowheads show increasing gain magnitude from zero; dashed rays show the asymptotes when there are more poles than zeros. Scroll over a branch to zoom around the pointer or use the zoom buttons. Solid curves follow individual pole branches over the displayed gain interval. A branch passing through infinity is drawn in separate pieces.
+Identical numerator and denominator factors entered in the same form cancel in pairs.
+
+For a quick check, use one integrator (g = −1), one real pole with τ = 0.5 s,
+and no zeros. This gives K/[s(1 + 0.5s)]. At K = 0 the poles start at 0 and −2.
+At K = 0.5 they meet at −1, and at K = 2 they are −1 ± j√3.
+
 ## Run the regression tests
 
 From the project directory, run:
 
 ```bash
-python3 -m unittest -v test_frequency_response.py
+python3 -m unittest discover -v
 ```
 
-The tests check the phase direction, imaginary-axis poles and zeros, cancellation of identical undamped factors, and manual frequency limits. Plot checks run without opening a window. A successful run ends with `OK`.
+The tests check the phase direction, imaginary-axis poles and zeros, cancellation of identical undamped factors, manual frequency limits, and root-locus calculations. Plot checks run without opening a window. A successful run ends with `OK`.
 
 ## Source files
 
@@ -63,3 +79,6 @@ The tests check the phase direction, imaginary-axis poles and zeros, cancellatio
 | `plots.py` | Bode and Nyquist drawing routines |
 | `plot_windows.py` | Plot windows, navigation toolbar, and zoom controls |
 | `test_frequency_response.py` | Regression tests for second-order frequency responses and plots |
+| `root_locus.py` | Characteristic polynomial and root-locus sampling |
+| `root_locus_window.py` | Interactive gain controls and pole display |
+| `test_root_locus.py` | Root-locus regression tests |
