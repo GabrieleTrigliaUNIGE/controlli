@@ -7,94 +7,94 @@ from root_locus_window import RootLocusWindow
 from widgets import ComplexListFrame, RealListFrame
 from plot_windows import open_bode_window, open_nyquist_window
 from transfer_function import TransferFunction, make_freq_vector
+from ui_theme import NAVY, configure_style
 
 
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Bode & Nyquist")
-        self._configure_style()
+        configure_style(self)
+        self.gain = tk.StringVar(self, "1")
+        self.exponent = tk.StringVar(self, "0")
+        self.preview = tk.StringVar(self)
         self._build_ui()
-        # Measure the active theme and font before choosing the window size.
+        for value in (self.gain, self.exponent):
+            value.trace_add("write", self._refresh_preview)
+        self._refresh_preview()
         self.update_idletasks()
-        self.minsize(self.winfo_reqwidth(), self.winfo_reqheight())
-
-    def _configure_style(self):
-        style = ttk.Style(self)
-        style.theme_use("clam")
-        self.configure(background="#f4f7fa")
-        style.configure(".", background="#f4f7fa", foreground="#20354a")
-        style.configure("TButton", padding=(9, 5))
-        style.configure("Primary.TButton", background="#17665f", foreground="white")
-        style.map("Primary.TButton", background=[("pressed", "#104640"),
-                                                  ("active", "#1d7870")])
-        style.configure("TNotebook", borderwidth=0)
-        style.configure("TNotebook.Tab", padding=(14, 6))
-        style.map("TNotebook.Tab", foreground=[("selected", "#125b55")],
-                  background=[("selected", "#e1efed")])
-        style.configure("TLabelframe", bordercolor="#cbd7df", relief="solid")
-        style.configure("TLabelframe.Label", foreground="#284761")
-        self.option_add("*Listbox.relief", "flat")
-        self.option_add("*Listbox.highlightThickness", 1)
-        self.option_add("*Listbox.highlightBackground", "#cbd7df")
-        self.option_add("*Listbox.selectBackground", "#17665f")
-
-    def _set_spin(self, value):
-        self.spin_g.delete(0, 'end')
-        self.spin_g.insert(0, str(value))
+        width, height = self.winfo_reqwidth(), self.winfo_reqheight()
+        self.minsize(width, height)
+        self.geometry(f"{max(width, 600)}x{max(height, min(520, self.winfo_screenheight() - 100))}")
 
     def _build_ui(self):
-        # Reserve the action bar before allocating space to the editor.
-        actions = ttk.Frame(self, padding=(16, 10))
+        actions = ttk.Frame(self, padding=(16, 12))
         actions.pack(side="bottom", fill="x")
         ttk.Button(actions, text="Load example", command=self.load_example).pack(side="left")
+        ttk.Button(actions, text="Exit", command=self.destroy).pack(side="left", padx=6)
         ttk.Button(actions, text="Generate plots", style="Primary.TButton",
                    command=self.generate).pack(side="right")
-        ttk.Button(actions, text="Root Locus", command=self.open_root_locus).pack(side="right", padx=4)
-        ttk.Button(actions, text="Exit", command=self.destroy).pack(side="right", padx=8)
-        ttk.Separator(self).pack(side="bottom", fill="x")
+        ttk.Button(actions, text="Root Locus", style="Secondary.TButton",
+                   command=self.open_root_locus).pack(side="right", padx=(8, 6))
+
+        header = tk.Frame(self, bg=NAVY, padx=18, pady=12)
+        header.pack(fill="x")
+        icon = tk.Canvas(header, width=32, height=28, bg=NAVY, highlightthickness=0)
+        icon.pack(side="left", padx=(0, 10))
+        icon.create_line(1, 21, 10, 21, 21, 6, 31, 6, width=3, fill="#51e0cc")
+        ttk.Label(header, text="Transfer function", style="Header.TLabel").pack(anchor="w")
+        # A read-only entry lets users select and copy even very long expressions.
+        tk.Entry(header, textvariable=self.preview, state="readonly", width=1,
+                 readonlybackground=NAVY, foreground="#b7f4eb", font="TkFixedFont",
+                 relief="flat", highlightthickness=0).pack(fill="x", pady=(4, 0))
 
         tabs = ttk.Notebook(self)
-        tabs.pack(fill="both", expand=True, padx=16, pady=(14, 8))
-        settings = ttk.Frame(tabs, padding=10)
-        zeros = ttk.Frame(tabs, padding=10)
-        poles = ttk.Frame(tabs, padding=10)
+        tabs.pack(fill="both", expand=True, padx=14, pady=10)
+        settings, zeros, poles = (ttk.Frame(tabs, padding=12) for _ in range(3))
         for page, title in ((settings, "Parameters"), (zeros, "Zeros"), (poles, "Poles")):
             tabs.add(page, text=title)
         tabs.enable_traversal()
+        self._build_settings(settings)
+        self.frame_rz, self.frame_cz = self._build_factors(zeros, "zeros")
+        self.frame_rp, self.frame_cp = self._build_factors(poles, "poles")
 
-        top = ttk.LabelFrame(settings, text="General parameters", padding=10)
-        top.pack(fill="x", pady=(0, 8))
-        ttk.Label(top, text="Gain K:").grid(row=0, column=0, sticky='w')
-        self.entry_K = ttk.Entry(top, width=10)
-        self.entry_K.insert(0, "1")
-        self.entry_K.grid(row=0, column=1, padx=6)
+    def _build_factors(self, page, name):
+        real = RealListFrame(page, f"Real {name}   ·   1 + τs", self._refresh_preview)
+        pair = ComplexListFrame(page, f"Complex {name}   ·   1 + 2ζs/ωₙ + (s/ωₙ)²",
+                                self._refresh_preview)
+        real.pack(fill="both", expand=True, pady=(0, 8))
+        pair.pack(fill="both", expand=True)
+        return real, pair
 
-        ttk.Label(top, text="Exponent g in s^g:").grid(row=0, column=2, sticky='w')
-        self.spin_g = ttk.Spinbox(top, from_=-5, to=5, width=5)
-        self.spin_g.grid(row=0, column=3, padx=6)
-        self._set_spin(0)
+    def _build_settings(self, page):
+        page.columnconfigure((0, 1), weight=1, uniform="fields")
+        ttk.Label(page, text="Model parameters", style="Section.TLabel").grid(
+            row=0, column=0, sticky="w", pady=(4, 10))
+        self.entry_K = ttk.Entry(page, width=10, textvariable=self.gain)
+        self.spin_g = ttk.Spinbox(page, from_=-5, to=5, width=5, textvariable=self.exponent)
+        ttk.Separator(page).grid(row=3, columnspan=2, sticky="ew", pady=16)
+        ttk.Label(page, text="Frequency range", style="Section.TLabel").grid(
+            row=4, column=0, sticky="w", pady=(0, 8))
+        self.auto_range = tk.BooleanVar(self, True)
+        ttk.Checkbutton(page, text="Automatic", variable=self.auto_range,
+                        command=self._toggle_range).grid(row=4, column=1, sticky="e", pady=(0, 8))
+        self.entry_wmin = ttk.Entry(page, width=10, state="disabled")
+        self.entry_wmax = ttk.Entry(page, width=10, state="disabled")
+        for row, col, title, field in (
+            (1, 0, "Gain K", self.entry_K), (1, 1, "Exponent g in s^g", self.spin_g),
+            (5, 0, "Minimum ω [rad/s]", self.entry_wmin),
+            (5, 1, "Maximum ω [rad/s]", self.entry_wmax),
+        ):
+            pad = (0, 8) if col == 0 else (8, 0)
+            ttk.Label(page, text=title, style="Hint.TLabel").grid(
+                row=row, column=col, sticky="w", padx=pad)
+            field.grid(row=row + 1, column=col, sticky="ew", padx=pad, pady=(4, 0))
 
-        self.frame_rz = RealListFrame(zeros, "Real zeros  (1 + s*tau)")
-        self.frame_rz.pack(fill='x', pady=(0, 6))
-        self.frame_rp = RealListFrame(poles, "Real poles  (1 + s*tau)")
-        self.frame_rp.pack(fill='x', pady=(0, 6))
-        self.frame_cz = ComplexListFrame(zeros, "Complex zeros  (1 + 2*zeta*s/wn + s^2/wn^2)")
-        self.frame_cz.pack(fill='x', pady=(0, 6))
-        self.frame_cp = ComplexListFrame(poles, "Complex poles  (1 + 2*zeta*s/wn + s^2/wn^2)")
-        self.frame_cp.pack(fill='x', pady=(0, 6))
-
-        freq = ttk.LabelFrame(settings, text="Frequency range", padding=10)
-        freq.pack(fill='x', pady=(0, 6))
-        self.auto_range = tk.BooleanVar(value=True)
-        ttk.Checkbutton(freq, text="Automatic", variable=self.auto_range,
-                         command=self._toggle_range).grid(row=0, column=0, sticky='w')
-        ttk.Label(freq, text="w min [rad/s]:").grid(row=1, column=0, sticky='w')
-        self.entry_wmin = ttk.Entry(freq, width=10, state='disabled')
-        self.entry_wmin.grid(row=1, column=1, padx=6)
-        ttk.Label(freq, text="w max [rad/s]:").grid(row=1, column=2, sticky='w')
-        self.entry_wmax = ttk.Entry(freq, width=10, state='disabled')
-        self.entry_wmax.grid(row=1, column=3, padx=6)
+    def _refresh_preview(self, *_):
+        try:
+            self.preview.set(self._read_model().to_string())
+        except (ValueError, ArithmeticError):
+            self.preview.set("Enter a numeric gain and an integer exponent.")
 
     def _toggle_range(self):
         state = 'disabled' if self.auto_range.get() else 'normal'
@@ -102,30 +102,18 @@ class App(tk.Tk):
         self.entry_wmax.config(state=state)
 
     def load_example(self):
-        self.entry_K.delete(0, 'end')
-        self.entry_K.insert(0, "100")
-        self._set_spin(-2)
+        self.gain.set("100")
+        self.exponent.set("-2")
         self.frame_rz.clear()
         self.frame_rz.add_value(0.1)
         self.frame_rp.clear()
         self.frame_cz.clear()
         self.frame_cp.clear()
         self.frame_cp.add_value(50.0, 0.2)
-        messagebox.showinfo(
-            "Example loaded",
-            "G(s) = 100*(1+0.1s) / [s^2*(1+0.4s/50+s^2/2500)]"
-        )
 
-    def _build_tf(self, allow_zero_gain=False):
-        try:
-            K = float(self.entry_K.get().strip().replace(',', '.'))
-            g = int(self.spin_g.get())
-        except ValueError:
-            messagebox.showerror("Error", "Check the values of K and g.")
-            return None
-        if K == 0 and not allow_zero_gain:
-            messagebox.showerror("Error", "K must be nonzero.")
-            return None
+    def _read_model(self):
+        K = float(self.gain.get().strip().replace(',', '.'))
+        g = int(self.exponent.get())
         return TransferFunction(
             K=K, g=g,
             real_zeros=self.frame_rz.values,
@@ -133,6 +121,17 @@ class App(tk.Tk):
             complex_zeros=self.frame_cz.values,
             complex_poles=self.frame_cp.values,
         )
+
+    def _build_tf(self, allow_zero_gain=False):
+        try:
+            tf = self._read_model()
+        except ValueError:
+            messagebox.showerror("Error", "Check the values of K and g.")
+            return None
+        if tf.K == 0 and not allow_zero_gain:
+            messagebox.showerror("Error", "K must be nonzero.")
+            return None
+        return tf
 
     def _build_freq_vector(self, tf):
         if self.auto_range.get():
